@@ -658,6 +658,32 @@ class BooleanFunctionImproved(BooleanFunction, Saveable):
                   [1 0]
             True, [0 1]
             )
+
+        Verify negative cases: non-isomorphic Cayley graphs, mismatched
+        dimension, non-Boolean-function argument, and isomorphic Cayley
+        graphs that are not linearly equivalent:
+
+        ::
+
+            sage: bf1.is_linear_equivalent(BooleanFunctionImproved([0,1,1,0]), certificate=True)
+            (False, None)
+            sage: bf1.is_linear_equivalent(BooleanFunctionImproved([0,1,1,0]))
+            False
+            sage: bf1.is_linear_equivalent(BooleanFunctionImproved([0,1]), certificate=True)
+            (False, None)
+            sage: bf1.is_linear_equivalent("not a function", certificate=True)
+            (False, None)
+            sage: bf1.is_linear_equivalent("not a function")
+            False
+            sage: p6_1 = BooleanFunctionImproved(x0*x1 + x2*x3 + x4*x5)
+            sage: p6_1.cayley_graph().is_isomorphic(r0.cayley_graph())
+            True
+            sage: p6_1.is_linear_equivalent(r0, certificate=True)
+            (False, None)
+            sage: r0.is_linear_equivalent(p6_1, certificate=True)
+            (False, None)
+            sage: p6_1.is_linear_equivalent(r0)
+            False
         """
         def is_preserved(other_bf, p_mapping):
             """
