@@ -25,6 +25,44 @@ import os.path
 
 from sage.misc.persist import load, save
 
+_LEGACY_OVERRIDES_REGISTERED = False
+
+
+def register_legacy_unpickle_overrides() -> None:
+    r"""
+    Register unpickle compatibility overrides for legacy Sage ``.sobj`` files.
+
+    In SageMath 10.x, Boolean polynomial unpickle helpers moved from
+    ``sage.rings.polynomial.pbori`` to ``sage.rings.polynomial.pbori.pbori``.
+    Calling this idempotent helper allows older ``.sobj`` archives to load
+    cleanly.
+
+    EXAMPLES:
+
+    ::
+
+        sage: from boolean_cayley_graphs.saveable import register_legacy_unpickle_overrides
+        sage: register_legacy_unpickle_overrides()
+        sage: register_legacy_unpickle_overrides()
+    """
+    global _LEGACY_OVERRIDES_REGISTERED
+    if _LEGACY_OVERRIDES_REGISTERED:
+        return
+    try:
+        from sage.misc.persist import register_unpickle_override
+        from sage.rings.polynomial.pbori import pbori as pbori_mod
+    except ImportError:
+        return
+    for attr in dir(pbori_mod):
+        if attr.startswith("unpickle_") or attr in (
+            "BooleanPolynomialRing",
+            "BooleanPolynomial",
+        ):
+            register_unpickle_override(
+                "sage.rings.polynomial.pbori", attr, getattr(pbori_mod, attr)
+            )
+    _LEGACY_OVERRIDES_REGISTERED = True
+
 
 class Saveable:
     r"""
@@ -116,6 +154,7 @@ class Saveable:
             sage: BFI.remove_mangled("a", dir=d)
             sage: os.rmdir(d)
         """
+        register_legacy_unpickle_overrides()
         obj = load(cls.mangled_name(name, dir=dir))
         if type(obj) is cls:
             if hasattr(obj, "__dict__"):

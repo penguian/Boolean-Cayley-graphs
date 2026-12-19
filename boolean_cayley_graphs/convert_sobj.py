@@ -72,6 +72,7 @@ from boolean_cayley_graphs.boolean_function_extended_translate_classification im
 )
 from boolean_cayley_graphs.boolean_function_improved import BooleanFunctionImproved
 from boolean_cayley_graphs.graph_digest import entry_to_graph6
+from boolean_cayley_graphs.saveable import register_legacy_unpickle_overrides
 
 __all__ = [
     "convert_legacy_object",
@@ -243,6 +244,7 @@ def convert_sobj_file(
     out_dir = os.path.dirname(os.path.abspath(input_path)) if output_dir is None else output_dir
     os.makedirs(out_dir, exist_ok=True)
 
+    register_legacy_unpickle_overrides()
     legacy_obj = load(input_path)
     new_obj = convert_legacy_object(
         legacy_obj, algorithm=algorithm, recanonicalize=recanonicalize
