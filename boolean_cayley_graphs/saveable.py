@@ -20,14 +20,13 @@ AUTHORS:
 #                  http://www.gnu.org/licenses/
 #*****************************************************************************
 
-from builtins import object
 import os
 import os.path
 
 from sage.misc.persist import load, save
 
 
-class Saveable(object):
+class Saveable:
     r"""
     A mixin class with methods that load and save objects with standardized names.
 
@@ -78,7 +77,7 @@ class Saveable(object):
             'b/ListSaveable__a'
         """
         standardized_name = cls.__name__ + "__" + name
-        if dir == None:
+        if dir is None:
             return standardized_name
         else:
             return os.path.join(dir, standardized_name)
@@ -117,7 +116,12 @@ class Saveable(object):
             sage: BFI.remove_mangled("a", dir=d)
             sage: os.rmdir(d)
         """
-        return cls(load(cls.mangled_name(name, dir=dir)))
+        obj = load(cls.mangled_name(name, dir=dir))
+        if type(obj) is cls:
+            if hasattr(obj, "__dict__"):
+                obj.__dict__.pop("_default_filename", None)
+            return obj
+        return cls(obj)
 
 
     @classmethod

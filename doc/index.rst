@@ -23,12 +23,16 @@ Thematic index
 Classifications of bent functions
 ---------------------------------
 
+* :doc:`Shared base class for bent-function Cayley graph classifications <boolean_cayley_graphs.bent_function_cayley_graph_base>`
+* :doc:`Digest-based extended-translation Cayley graph classification <boolean_cayley_graphs.bent_function_cayley_graph_et_class>`
 * :doc:`Classification of bent functions by their Cayley graphs <boolean_cayley_graphs.bent_function_cayley_graph_classification>`
 * :doc:`Classification of bent functions by their weight <boolean_cayley_graphs.weight_class>`
 
 Classification of boolean functions
 -----------------------------------
 
+* :doc:`Shared base class for Boolean function extended-translation classifications <boolean_cayley_graphs.boolean_function_et_base>`
+* :doc:`NumPy-backed extended-translation classification of Boolean functions <boolean_cayley_graphs.boolean_function_et_class>`
 * :doc:`Classification of boolean functions within an extended translation class <boolean_cayley_graphs.boolean_function_extended_translate_classification>`
 
 Boolean functions
@@ -69,6 +73,9 @@ Database interfaces
 Utilities
 ---------
 
+* :doc:`Shared base class for extended-translation classifications <boolean_cayley_graphs.extended_translate_base>`
+* :doc:`Content-addressed digests for canonical graph6 strings <boolean_cayley_graphs.graph_digest>`
+* :doc:`Convert legacy classification .sobj files <boolean_cayley_graphs.convert_sobj>`
 * :doc:`Bit-level properties of integers <boolean_cayley_graphs.integer_bits>`
 * :doc:`Controls for timing and tracing <boolean_cayley_graphs.cayley_graph_controls>`
 * :doc:`Improved container classes <boolean_cayley_graphs.containers>`
