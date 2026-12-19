@@ -284,6 +284,17 @@ class BooleanFunctionGeneralLinearClass(BooleanFunctionImproved, Saveable):
             False
             sage: print(c1 == c4)
             False
+
+        Verify symmetry on ``p6_2`` functions (issue #59):
+
+        ::
+
+            sage: R6.<x0,x1,x2,x3,x4,x5> = BooleanPolynomialRing(6)
+            sage: g0 = BooleanFunctionGeneralLinearClass(x0*x1*x2 + x0*x3 + x1*x4 + x2*x5)
+            sage: g1 = BooleanFunctionGeneralLinearClass(x0*x1*x2 + x0*x3 + x0 + x1*x4 + x2*x5)
+            sage: g2 = BooleanFunctionGeneralLinearClass(x0*x1*x2 + x0*x3 + x0 + x1*x4 + x1 + x2*x5)
+            sage: (g0 == g1, g1 == g0, g0 == g2, g2 == g0)
+            (True, True, True, True)
         """
         return self.is_linear_equivalent(other)
 
