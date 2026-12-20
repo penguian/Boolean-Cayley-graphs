@@ -78,7 +78,7 @@ def _algebraic_degree_from_tt(tt):
     return deg
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=1)
 def _translation_generator_lists(dim):
     """Return 1-based permutation tuples generating the XOR translation group on 2**dim points."""
     v = 1 << dim
