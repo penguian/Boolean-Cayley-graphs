@@ -47,6 +47,7 @@ from sys import stdout
 from boolean_cayley_graphs.boolean_cayley_graph import boolean_cayley_graph
 from boolean_cayley_graphs.boolean_linear_code import boolean_linear_code
 from boolean_cayley_graphs.integer_bits import base2, inner
+from boolean_cayley_graphs.linear import is_linear
 from boolean_cayley_graphs.saveable import Saveable
 
 encoding = "UTF-8"
@@ -718,6 +719,22 @@ class BooleanFunctionImproved(BooleanFunction, Saveable):
             sage: p6_1.is_linear_equivalent(r0)
             False
 
+        Verify the GAP no-conjugator return path directly by bypassing the
+        algebraic-degree pre-check on the isomorphic ``p6_1``/``r0`` pair:
+
+        ::
+
+            sage: import boolean_cayley_graphs.boolean_function_improved as bfi
+            sage: orig_deg = bfi._algebraic_degree_from_tt
+            sage: bfi._algebraic_degree_from_tt = lambda tt: 0
+            sage: try:
+            ....:     p6_1.is_linear_equivalent(r0, certificate=True)
+            ....:     p6_1.is_linear_equivalent(r0)
+            ....: finally:
+            ....:     bfi._algebraic_degree_from_tt = orig_deg
+            (False, None)
+            False
+
         Verify dimension-8 negative and certified positive cases (issue #60):
 
         ::
@@ -804,13 +821,24 @@ class BooleanFunctionImproved(BooleanFunction, Saveable):
         if not is_isomorphic:
             return (False, None) if certificate else False
 
+        # Fast path: remove the translation from the first isomorphism and
+        # check linearity before constructing any GAP automorphism group.
+        v = 1 << dim
+        inv0 = next(k for k, val in mapping_dict.items() if val == 0)
+        m0 = [mapping_dict[x ^ inv0] for x in range(v)]
+        if certificate:
+            linear, mapping_matrix = is_linear(dim, m0.__getitem__, certificate=True)
+            if linear:
+                return (True, mapping_matrix)
+        elif is_linear(dim, m0.__getitem__):
+            return True
+
         # A graph isomorphism phi: Cay(self) -> Cay(other) yields an affine
         # isomorphism q * phi (q in Aut(Cay(self))) iff T and T^(phi^-1) are
         # conjugate inside Aut(Cay(self)), where T is the XOR translation group.
         from sage.libs.gap.libgap import libgap
 
-        v = 1 << dim
-        phi_perm = libgap.PermList([mapping_dict[x] + 1 for x in range(v)])
+        phi_perm = libgap.PermList([y + 1 for y in m0])
         # Build a fresh GAP Group on each call: GAP Group objects are mutable and
         # accumulate references to every parent/ambient group they interact with,
         # so caching the GAP Group itself would leak memory across calls.
