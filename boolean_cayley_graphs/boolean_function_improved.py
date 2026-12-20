@@ -35,6 +35,7 @@ EXAMPLES:
 
 import binascii
 import csv
+from functools import lru_cache
 
 from sage.crypto.boolean_function import BooleanFunction
 from sage.matrix.constructor import Matrix, identity_matrix
@@ -46,12 +47,44 @@ from sys import stdout
 from boolean_cayley_graphs.boolean_cayley_graph import boolean_cayley_graph
 from boolean_cayley_graphs.boolean_linear_code import boolean_linear_code
 from boolean_cayley_graphs.integer_bits import base2, inner
-from boolean_cayley_graphs.linear import is_linear
 from boolean_cayley_graphs.saveable import Saveable
 
-import boolean_cayley_graphs.cayley_graph_controls as controls
-
 encoding = "UTF-8"
+
+
+def _algebraic_degree_from_tt(tt):
+    """Return the algebraic degree of a Boolean truth table via binary Mobius transform.
+
+    Avoids Sage's ``BooleanFunction.algebraic_degree()``, which calls
+    ``BooleanPolynomialRing(n, "x")`` via ``algebraic_normal_form()`` and leaks
+    ~8.55 MB per call under SageMath 10.9
+    (https://github.com/sagemath/sage/issues/21892).
+    """
+    anf = [1 if b else 0 for b in tt]
+    n = len(anf)
+    step = 1
+    while step < n:
+        for i in range(0, n, step << 1):
+            for j in range(i, i + step):
+                anf[j + step] ^= anf[j]
+        step <<= 1
+    deg = -1
+    for mask, coeff in enumerate(anf):
+        if coeff:
+            w = mask.bit_count()
+            if w > deg:
+                deg = w
+    return deg
+
+
+@lru_cache(maxsize=None)
+def _translation_generator_lists(dim):
+    """Return 1-based permutation tuples generating the XOR translation group on 2**dim points."""
+    v = 1 << dim
+    return tuple(
+        tuple((x ^ (1 << k)) + 1 for x in range(v))
+        for k in range(dim)
+    )
 
 
 class BooleanFunctionImproved(BooleanFunction, Saveable):
@@ -684,28 +717,49 @@ class BooleanFunctionImproved(BooleanFunction, Saveable):
             (False, None)
             sage: p6_1.is_linear_equivalent(r0)
             False
+
+        Verify dimension-8 negative and certified positive cases (issue #60):
+
+        ::
+
+            sage: R8.<y0,y1,y2,y3,y4,y5,y6,y7> = BooleanPolynomialRing(8)
+            sage: p8_1 = BooleanFunctionImproved(y0*y1 + y2*y3 + y4*y5 + y6*y7)
+            sage: p8_2 = BooleanFunctionImproved(y0*y1*y2 + y0*y3 + y1*y4 + y2*y5 + y6*y7)
+            sage: p8_1.is_linear_equivalent(p8_2, certificate=True)
+            (False, None)
+            sage: p8_1.is_linear_equivalent(p8_2)
+            False
+            sage: V8 = VectorSpace(GF(2), 8)
+            sage: T8 = identity_matrix(GF(2), 8)
+            sage: T8[0, 1] = 1
+            sage: T8[2, 5] = 1
+            sage: T8[6, 3] = 1
+            sage: T8[7, 4] = 1
+            sage: T8_inv = T8.inverse()
+            sage: for src in (p8_1, p8_2):
+            ....:     tt = [src(sum(int((T8_inv * V8([(y >> k) & 1 for k in range(8)]))[k]) << k for k in range(8))) for y in range(256)]
+            ....:     dst = BooleanFunctionImproved(tt)
+            ....:     ok, M = src.is_linear_equivalent(dst, certificate=True)
+            ....:     assert ok and M.is_invertible()
+            ....:     assert all(dst(sum(int((M * V8([(x >> k) & 1 for k in range(8)]))[k]) << k for k in range(8))) == src(x) for x in range(256))
+
+        Verify non-bent edge cases (including ``self(0) == 1``):
+
+        ::
+
+            sage: nb1 = BooleanFunctionImproved([1,1,0,1,0,0,0,0])
+            sage: nb2 = BooleanFunctionImproved([1,0,1,0,0,0,1,0])
+            sage: ok, M = nb1.is_linear_equivalent(nb2, certificate=True)
+            sage: ok and M.is_invertible()
+            True
+            sage: V3 = VectorSpace(GF(2), 3)
+            sage: all(nb2(sum(int((M * V3([(x >> k) & 1 for k in range(3)]))[k]) << k for k in range(3))) == nb1(x) for x in range(8))
+            True
+            sage: nb1.is_linear_equivalent(BooleanFunctionImproved([1,1,1,1,0,0,0,0]), certificate=True)
+            (False, None)
+            sage: BooleanFunctionImproved([1,1,1,1,0,0,0,0]).is_linear_equivalent(BooleanFunctionImproved([1,1,0,1,1,0,0,0]), certificate=True)
+            (False, None)
         """
-        def is_preserved(other_bf, p_mapping):
-            """
-            Check that p_mapping preserves the Boolean function values.
-            """
-            for a in range(dim):
-                if other_bf(p_mapping(1 << a)) != self(1 << a):
-                    return False
-            return (
-                tuple(other_bf(p_mapping(x)) for x in range(v))
-                == self_tt
-            )
-
-        def check_mapping(p_mapping):
-            if certificate:
-                linear, mapping_matrix = is_linear(dim, p_mapping, certificate)
-            else:
-                linear = is_linear(dim, p_mapping)
-            if linear and is_preserved(other, p_mapping):
-                return (True, mapping_matrix) if certificate else True
-            return None
-
         try:
             other_dim = other.nvariables()
             other_tt = other.truth_table()
@@ -719,6 +773,22 @@ class BooleanFunctionImproved(BooleanFunction, Saveable):
         self_tt = self.truth_table()
         if self_tt == other_tt:
             return (True, identity_matrix(GF(2), dim)) if certificate else True
+
+        # Cheap GL-invariant pre-checks: Hamming weight, algebraic degree,
+        # and sorted Walsh-Hadamard transform multiset.
+        if self_tt.count(True) != other_tt.count(True):
+            return (False, None) if certificate else False
+
+        if _algebraic_degree_from_tt(self_tt) != _algebraic_degree_from_tt(other_tt):
+            return (False, None) if certificate else False
+
+        try:
+            other_wht = other.walsh_hadamard_transform()
+        except AttributeError:
+            return (False, None) if certificate else False
+
+        if sorted(self.walsh_hadamard_transform()) != sorted(other_wht):
+            return (False, None) if certificate else False
 
         self_cg = self.cayley_graph()
         try:
@@ -734,33 +804,42 @@ class BooleanFunctionImproved(BooleanFunction, Saveable):
         if not is_isomorphic:
             return (False, None) if certificate else False
 
-        # Pre-compose with an XOR translation in Aut(self_cg) so m0(0) == 0.
+        # A graph isomorphism phi: Cay(self) -> Cay(other) yields an affine
+        # isomorphism q * phi (q in Aut(Cay(self))) iff T and T^(phi^-1) are
+        # conjugate inside Aut(Cay(self)), where T is the XOR translation group.
+        from sage.libs.gap.libgap import libgap
+
         v = 1 << dim
-        inv0 = next(k for k, val in mapping_dict.items() if val == 0)
-        m0 = [mapping_dict[x ^ inv0] for x in range(v)]
+        phi_perm = libgap.PermList([mapping_dict[x] + 1 for x in range(v)])
+        # Build a fresh GAP Group on each call: GAP Group objects are mutable and
+        # accumulate references to every parent/ambient group they interact with,
+        # so caching the GAP Group itself would leak memory across calls.
+        T = libgap.Group([
+            libgap.PermList(g)
+            for g in _translation_generator_lists(dim)
+        ])
+        T_target = libgap.ConjugateGroup(T, phi_perm ** (-1))
 
-        result = check_mapping(lambda x: m0[x])
-        if result is not None:
-            return result
+        aut_group = self_cg.automorphism_group()
+        aut_gap = libgap(aut_group)
+        q = libgap.RepresentativeAction(aut_gap, T, T_target)
+        if q == libgap.eval("fail"):
+            return (False, None) if certificate else False
 
-        # Every graph isomorphism self_cg -> other_cg fixing 0 has the form
-        # x -> m0[p(x)] for p in Stab_0(Aut(self_cg)).
-        stab0 = self_cg.automorphism_group().stabilizer(0)
-        stab0_gens = stab0.gens()
+        if not certificate:
+            return True
 
-        for p in stab0_gens:
-            result = check_mapping(lambda x, p=p: m0[p(x)])
-            if result is not None:
-                return result
-
-        for p in stab0:
-            if p in stab0_gens:
-                continue
-            result = check_mapping(lambda x, p=p: m0[p(x)])
-            if result is not None:
-                return result
-
-        return (False, None) if certificate else False
+        aff = q * phi_perm
+        b = int(libgap.OnPoints(1, aff)) - 1
+        cols = [
+            (int(libgap.OnPoints((1 << a) + 1, aff)) - 1) ^ b
+            for a in range(dim)
+        ]
+        mapping_matrix = Matrix(
+            GF(2),
+            [[(cols[a] >> r) & 1 for a in range(dim)] for r in range(dim)],
+        )
+        return (True, mapping_matrix)
 
 
     def linear_code(self):
