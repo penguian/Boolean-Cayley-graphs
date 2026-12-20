@@ -37,7 +37,7 @@ import binascii
 import csv
 
 from sage.crypto.boolean_function import BooleanFunction
-from sage.matrix.constructor import Matrix
+from sage.matrix.constructor import Matrix, identity_matrix
 from sage.rings.finite_rings.finite_field_constructor import FiniteField as GF
 from sage.rings.integer import Integer
 from sage.rings.integer_ring import ZZ
@@ -605,98 +605,160 @@ class BooleanFunctionImproved(BooleanFunction, Saveable):
             True, [1 0]
             )
 
+        TESTS:
+
+        Verify symmetry, invertibility, and ``other(M * x) == self(x)``
+        using ``certificate=True`` on ``p6_2`` functions that previously
+        triggered false negatives and asymmetry (issue #59):
+
+        ::
+
+            sage: from boolean_cayley_graphs.boolean_function_improved import BooleanFunctionImproved
+            sage: R6.<x0,x1,x2,x3,x4,x5> = BooleanPolynomialRing(6)
+            sage: r0 = BooleanFunctionImproved(x0*x1*x2 + x0*x3 + x1*x4 + x2*x5)
+            sage: r1 = BooleanFunctionImproved(x0*x1*x2 + x0*x3 + x0 + x1*x4 + x2*x5)
+            sage: r2 = BooleanFunctionImproved(x0*x1*x2 + x0*x3 + x0 + x1*x4 + x1 + x2*x5)
+            sage: V = VectorSpace(GF(2), 6)
+            sage: for a, b in [(r0, r1), (r1, r0), (r0, r2), (r2, r0), (r1, r2), (r2, r1)]:
+            ....:     ok, M = a.is_linear_equivalent(b, certificate=True)
+            ....:     assert ok and M.is_invertible()
+            ....:     for x_int in range(64):
+            ....:         xv = V([(x_int >> k) & 1 for k in range(6)])
+            ....:         yv = M * xv
+            ....:         y_int = sum(int(yv[k]) << k for k in range(6))
+            ....:         assert b(y_int) == a(x_int)
+
+        Verify identity, value-at-zero, and constant-function edge cases:
+
+        ::
+
+            sage: bf1 = BooleanFunctionImproved([0,1,0,0])
+            sage: bf1.is_linear_equivalent(bf1, certificate=True)
+            (
+                  [1 0]
+            True, [0 1]
+            )
+            sage: bf1.is_linear_equivalent(BooleanFunctionImproved([1,1,0,0]), certificate=True)
+            (False, None)
+            sage: a1 = BooleanFunctionImproved([1,1,0,0])
+            sage: b1 = BooleanFunctionImproved([1,0,1,0])
+            sage: ok, M = a1.is_linear_equivalent(b1, certificate=True)
+            sage: ok and M.is_invertible()
+            True
+            sage: V2 = VectorSpace(GF(2), 2)
+            sage: all(b1(sum(int((M * V2([(x >> k) & 1 for k in range(2)]))[k]) << k for k in range(2))) == a1(x) for x in range(4))
+            True
+            sage: BooleanFunctionImproved([0,0,0,0]).is_linear_equivalent(BooleanFunctionImproved([0,0,0,0]), certificate=True)
+            (
+                  [1 0]
+            True, [0 1]
+            )
+            sage: BooleanFunctionImproved([1,1,1,1]).is_linear_equivalent(BooleanFunctionImproved([1,1,1,1]), certificate=True)
+            (
+                  [1 0]
+            True, [0 1]
+            )
+
+        Verify negative cases: non-isomorphic Cayley graphs, mismatched
+        dimension, non-Boolean-function argument, and isomorphic Cayley
+        graphs that are not linearly equivalent:
+
+        ::
+
+            sage: bf1.is_linear_equivalent(BooleanFunctionImproved([0,1,1,0]), certificate=True)
+            (False, None)
+            sage: bf1.is_linear_equivalent(BooleanFunctionImproved([0,1,1,0]))
+            False
+            sage: bf1.is_linear_equivalent(BooleanFunctionImproved([0,1]), certificate=True)
+            (False, None)
+            sage: bf1.is_linear_equivalent("not a function", certificate=True)
+            (False, None)
+            sage: bf1.is_linear_equivalent("not a function")
+            False
+            sage: p6_1 = BooleanFunctionImproved(x0*x1 + x2*x3 + x4*x5)
+            sage: p6_1.cayley_graph().is_isomorphic(r0.cayley_graph())
+            True
+            sage: p6_1.is_linear_equivalent(r0, certificate=True)
+            (False, None)
+            sage: r0.is_linear_equivalent(p6_1, certificate=True)
+            (False, None)
+            sage: p6_1.is_linear_equivalent(r0)
+            False
         """
-
-
-        def is_preserved(other, p_mapping):
+        def is_preserved(other_bf, p_mapping):
             """
-            Check that p_mapping preserves other.
+            Check that p_mapping preserves the Boolean function values.
             """
-            # Check the basis elements
-            dim = self.nvariables()
             for a in range(dim):
-                if other(p_mapping(2 ** a)) != self(2 ** a):
+                if other_bf(p_mapping(1 << a)) != self(1 << a):
                     return False
-            # Check all elements
-            v = 2 ** dim
             return (
-                tuple((other(p_mapping(x)) for x in range(v))) ==
-                self.truth_table())
+                tuple(other_bf(p_mapping(x)) for x in range(v))
+                == self_tt
+            )
 
+        def check_mapping(p_mapping):
+            if certificate:
+                linear, mapping_matrix = is_linear(dim, p_mapping, certificate)
+            else:
+                linear = is_linear(dim, p_mapping)
+            if linear and is_preserved(other, p_mapping):
+                return (True, mapping_matrix) if certificate else True
+            return None
 
-        self_cg  = self.cayley_graph()
+        try:
+            other_dim = other.nvariables()
+            other_tt = other.truth_table()
+        except AttributeError:
+            return (False, None) if certificate else False
+
+        dim = self.nvariables()
+        if other_dim != dim or self(0) != other(0):
+            return (False, None) if certificate else False
+
+        self_tt = self.truth_table()
+        if self_tt == other_tt:
+            return (True, identity_matrix(GF(2), dim)) if certificate else True
+
+        self_cg = self.cayley_graph()
         try:
             other_cg = other.cayley_graph()
         except AttributeError:
             return (False, None) if certificate else False
 
-        # Check the isomorphism between self_cg and other_cg via canonical labels.
-        # This is to work around the slow speed of is_isomorphic in some cases.
+        # Check isomorphism via canonical labels to avoid slow is_isomorphic calls.
         if self_cg.canonical_label() != other_cg.canonical_label():
             return (False, None) if certificate else False
 
-        # Obtain the mapping that defines the isomorphism.
         is_isomorphic, mapping_dict = self_cg.is_isomorphic(other_cg, certificate=True)
-
-        # If self_cg is not isomorphic to other_cg, it is not linear equivalent.
         if not is_isomorphic:
             return (False, None) if certificate else False
 
-        mapping = lambda x: mapping_dict[x]
+        # Pre-compose with an XOR translation in Aut(self_cg) so m0(0) == 0.
+        v = 1 << dim
+        inv0 = next(k for k, val in mapping_dict.items() if val == 0)
+        m0 = [mapping_dict[x ^ inv0] for x in range(v)]
 
-        dim = self.nvariables()
-        v = 2 ** dim
+        result = check_mapping(lambda x: m0[x])
+        if result is not None:
+            return result
 
-        # Check that mapping is linear.
-        if certificate:
-            linear, mapping_matrix = is_linear(dim, mapping, certificate)
-        else:
-            linear = is_linear(dim, mapping)
-        if linear:
-            return (True, mapping_matrix) if certificate else True
+        # Every graph isomorphism self_cg -> other_cg fixing 0 has the form
+        # x -> m0[p(x)] for p in Stab_0(Aut(self_cg)).
+        stab0 = self_cg.automorphism_group().stabilizer(0)
+        stab0_gens = stab0.gens()
 
-        # For each permutation p in the automorphism group of self_cg,
-        # check that the permuted mapping:
-        # 1. preserves the value of other, and
-        # 2. is linear.
-        auto_group = self_cg.automorphism_group()
-        test_group = auto_group.stabilizer(0) if mapping(0) == 0 else auto_group
-        test_group_gens = test_group.gens()
+        for p in stab0_gens:
+            result = check_mapping(lambda x, p=p: m0[p(x)])
+            if result is not None:
+                return result
 
-        linear = False
-
-        # Test the group generators.
-        for p in test_group_gens:
-            p_mapping = lambda x: p(mapping(x))
-            # Check that p_mapping preserves other.
-            if not is_preserved(other, p_mapping):
+        for p in stab0:
+            if p in stab0_gens:
                 continue
-            # Check that p_mapping is linear.
-            if certificate:
-                linear, mapping_matrix = is_linear(dim, p_mapping, certificate)
-            else:
-                linear = is_linear(dim, p_mapping)
-            # We only need to find one linear p_mapping that preserves other.
-            if linear:
-                return (True, mapping_matrix) if certificate else True
-
-        # Test all other group elements.
-        for p in test_group:
-            if p in test_group_gens:
-                continue
-
-            p_mapping = lambda x: p(mapping(x))
-            # Check that p_mapping preserves other.
-            if not is_preserved(other, p_mapping):
-                continue
-            # Check that p_mapping is linear.
-            if certificate:
-                linear, mapping_matrix = is_linear(dim, p_mapping, certificate)
-            else:
-                linear = is_linear(dim, p_mapping)
-            # We only need to find one linear p_mapping that preserves other.
-            if linear:
-                return (True, mapping_matrix) if certificate else True
+            result = check_mapping(lambda x, p=p: m0[p(x)])
+            if result is not None:
+                return result
 
         return (False, None) if certificate else False
 
