@@ -65,59 +65,55 @@ def is_linear(dim, perm, certificate=False):
         False
         sage: is_linear(dim, perm2, certificate=True)
         (False, None)
+
+    TESTS:
+
+    ::
+
+        sage: from boolean_cayley_graphs.linear import is_linear
+        sage: is_linear(1, lambda x: x, certificate=True)
+        (True, [1])
+        sage: is_linear(1, lambda x: x ^^ 1, certificate=True)
+        (False, None)
+        sage: cols = [3, 6, 4]
+        sage: def lin3(x):
+        ....:     return ((cols[0] if x & 1 else 0)
+        ....:             ^^ (cols[1] if x & 2 else 0)
+        ....:             ^^ (cols[2] if x & 4 else 0))
+        sage: ok, M = is_linear(3, lin3, certificate=True)
+        sage: ok and M.is_invertible()
+        True
+        sage: M
+        [1 0 0]
+        [1 1 0]
+        [0 1 1]
+        sage: is_linear(3, lambda x: 7 if x == 6 else (6 if x == 7 else lin3(x)), certificate=True)
+        (False, None)
     """
-    v = 2**dim
+    v = 1 << dim
 
     # If perm(0) != 0 then perm cannot be linear.
     if perm(0) != 0:
         return (False, None) if certificate else False
 
-    # Define the basis of the vector space.
-    basis = [2**a for a in range(dim)]
+    # Record images of the standard basis vectors 1 << a.
+    basis_imgs = [int(perm(1 << a)) for a in range(dim)]
 
-    # Create the GF(2) matrix corresponding to perm, assuming linearity.
-    perm_m = Matrix(GF(2), [
-            base2(dim, Integer(perm(x)))
-            for x in basis])
+    # Verify linearity on all remaining vectors via the LSB XOR recurrence.
+    if dim > 1:
+        expected = [0] * v
+        for a in range(dim):
+            expected[1 << a] = basis_imgs[a]
+        for x in range(1, v):
+            lsb = x & -x
+            if x == lsb:
+                continue
+            exp_x = expected[x ^ lsb] ^ basis_imgs[lsb.bit_length() - 1]
+            expected[x] = exp_x
+            if int(perm(x)) != exp_x:
+                return (False, None) if certificate else False
 
-    # If dim == 1, the permutation must be the identity.
-    if dim == 1:
-        return (
-            (True, perm_m.transpose())
-            if certificate
-            else True)
-
-    # Define some subsets of range(v)
-    pairs = [2**a ^ 2**b for a in range(dim) for b in range(a+1, dim)]
-    remnant = [x for x in range(1, v) if x not in basis and x not in pairs]
-
-    # Check that perm is linear on each pair of basis vectors.
-    v_m = Matrix(GF(2), [
-            base2(dim, Integer(x))
-            for x in pairs])
-    permv_m = Matrix(GF(2), [
-            base2(dim, Integer(x))
-            for x in [perm(y) for y in pairs]])
-    linear_on_pairs = Matrix(v_m) * Matrix(perm_m) == permv_m
-    if not linear_on_pairs:
-        return (False, None) if certificate else False
-
-    # if len(remnant) == 0 then there are no vectors left to test.
-    if len(remnant) == 0:
-        return (
-            (True, perm_m.transpose())
-            if certificate
-            else True)
-
-    # Check that perm is linear on all remaining vectors.
-    v_m = Matrix(GF(2), [
-            base2(dim, Integer(x))
-            for x in remnant])
-    permv_m = Matrix(GF(2), [
-            base2(dim, Integer(x))
-            for x in [perm(y) for y in remnant]])
-    linear = Matrix(v_m) * Matrix(perm_m) == permv_m
-    return (
-         ((True, perm_m.transpose()) if linear else (False, None))
-         if certificate
-         else linear)
+    if certificate:
+        perm_m = Matrix(GF(2), [base2(dim, Integer(y)) for y in basis_imgs])
+        return (True, perm_m.transpose())
+    return True
