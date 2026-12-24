@@ -387,6 +387,62 @@ class BentFunctionCayleyGraphETClass(BentFunctionCayleyGraphBase, Saveable):
             True
             sage: for start in (0, 2):
             ....:     BentFunctionCayleyGraphETClass.remove_mangled(f"{bname}_{start}", dir=dname)
+
+        Test that ``from_parts`` rejects parts with mismatched canonical-labelling
+        algorithms (``"sage"`` vs ``None``):
+
+        ::
+
+            sage: import os.path
+            sage: from boolean_cayley_graphs.bent_function import BentFunction
+            sage: from boolean_cayley_graphs.bent_function_cayley_graph_et_class import (
+            ....:     BentFunctionCayleyGraphETClass)
+            sage: R2.<x0,x1> = BooleanPolynomialRing(2)
+            sage: f = BentFunction(x0*x1 + x0 + x1)
+            sage: prefix = tmp_filename()
+            sage: dname = os.path.dirname(prefix)
+            sage: bname = os.path.basename(prefix)
+            sage: part0 = BentFunctionCayleyGraphETClass.from_function(
+            ....:     f, c_start=0, c_stop=2, algorithm="sage")
+            sage: part1_legacy = BentFunctionCayleyGraphETClass.from_function(
+            ....:     f, c_start=2, c_stop=4, algorithm="sage").to_legacy()
+            sage: part1 = BentFunctionCayleyGraphETClass.from_legacy(part1_legacy)
+            sage: part0.save_mangled(f"{bname}_0", dir=dname)
+            sage: part1.save_mangled(f"{bname}_2", dir=dname)
+            sage: BentFunctionCayleyGraphETClass.from_parts(bname, dir=dname)
+            Traceback (most recent call last):
+            ...
+            ValueError: Inconsistent canonical-labelling algorithm ...
+            sage: for start in (0, 2):
+            ....:     BentFunctionCayleyGraphETClass.remove_mangled(
+            ....:         f"{bname}_{start}", dir=dname)
+
+        Test that ``from_parts`` rejects parts mixing ``"sage"`` and ``"bliss"``:
+
+        ::
+
+            sage: import os.path
+            sage: from boolean_cayley_graphs.bent_function import BentFunction
+            sage: from boolean_cayley_graphs.bent_function_cayley_graph_et_class import (
+            ....:     BentFunctionCayleyGraphETClass)
+            sage: R4.<x0,x1,x2,x3> = BooleanPolynomialRing(4)
+            sage: f = BentFunction(x0*x1 + x2*x3)
+            sage: prefix = tmp_filename()
+            sage: dname = os.path.dirname(prefix)
+            sage: bname = os.path.basename(prefix)
+            sage: part0 = BentFunctionCayleyGraphETClass.from_function(  # optional - bliss
+            ....:     f, c_start=0, c_stop=8, algorithm="sage")
+            sage: part1 = BentFunctionCayleyGraphETClass.from_function(  # optional - bliss
+            ....:     f, c_start=8, c_stop=16, algorithm="bliss")
+            sage: part0.save_mangled(f"{bname}_0", dir=dname)  # optional - bliss
+            sage: part1.save_mangled(f"{bname}_8", dir=dname)  # optional - bliss
+            sage: BentFunctionCayleyGraphETClass.from_parts(bname, dir=dname)  # optional - bliss
+            Traceback (most recent call last):
+            ...
+            ValueError: Inconsistent canonical-labelling algorithm ...
+            sage: for start in (0, 8):  # optional - bliss
+            ....:     BentFunctionCayleyGraphETClass.remove_mangled(
+            ....:         f"{bname}_{start}", dir=dname)
         """
         mangled_prefix = cls.mangled_name(prefix_basename, dir=dir)
         file_name_list = sorted(glob.glob(mangled_prefix + "_[0-9]*.sobj"))
