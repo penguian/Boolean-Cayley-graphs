@@ -392,7 +392,8 @@ class BentFunctionCayleyGraphBase(ExtendedTranslateBase):
                 if c_b is None:
                     print("No such representative graph.")
                 else:
-                    c = Integer(c_b[0])
+                    row = Integer(c_b[0])
+                    c = Integer(self.c_start) + row
                     b = Integer(c_b[1])
                     fb = f(b)
                     fbc = bentf.extended_translate(b, c, fb)
@@ -409,7 +410,7 @@ class BentFunctionCayleyGraphBase(ExtendedTranslateBase):
                     print("Order:", s.group_order)
 
                     if dual_cayley_graph_index_matrix is not None:
-                        dual_index = dual_cayley_graph_index_matrix[c, b]
+                        dual_index = dual_cayley_graph_index_matrix[row, b]
                         if dual_index != index:
                             print("Cayley graph of dual of representative differs:")
                             print("Index is", dual_index)
