@@ -454,13 +454,13 @@ class BentFunctionCayleyGraphETClass(BentFunctionCayleyGraphBase, Saveable):
         dim = int(anf.parent().ngens())
         v = 1 << dim
         list_dual_graphs = first.dual_cayley_graph_digest_matrix is not None
+        algorithm = first.algorithm
 
         bent_mat = np.empty((v, v), dtype=DIGEST_DTYPE)
         dual_mat = np.empty((v, v), dtype=DIGEST_DTYPE) if list_dual_graphs else None
         wc_mat = np.empty((v, v), dtype=np.uint8)
         covered = np.zeros(v, dtype=bool)
         merged_dict: dict[bytes, str] = {}
-        algorithms: set[str | None] = set()
 
         for idx, path in enumerate(file_name_list):
             part = first if idx == 0 else load(path)
@@ -468,7 +468,11 @@ class BentFunctionCayleyGraphETClass(BentFunctionCayleyGraphBase, Saveable):
                 raise ValueError(f"Mismatched algebraic_normal_form in {path}")
             if (part.dual_cayley_graph_digest_matrix is not None) != list_dual_graphs:
                 raise ValueError(f"Inconsistent dual matrix presence in {path}")
-            algorithms.add(part.algorithm)
+            if part.algorithm != algorithm:
+                raise ValueError(
+                    f"Inconsistent canonical-labelling algorithm in {path}: "
+                    f"expected {algorithm!r}, got {part.algorithm!r}"
+                )
 
             for d, g6 in part.cayley_graph_dict.items():
                 existing = merged_dict.get(d)
@@ -490,7 +494,6 @@ class BentFunctionCayleyGraphETClass(BentFunctionCayleyGraphBase, Saveable):
             missing = np.where(~covered)[0].tolist()
             raise ValueError(f"Parts do not cover all rows [0, {v}); missing {missing}")
 
-        common_algorithm = next(iter(algorithms)) if len(algorithms) == 1 else None
         return cls(
             algebraic_normal_form=anf,
             cayley_graph_dict=merged_dict,
@@ -498,7 +501,7 @@ class BentFunctionCayleyGraphETClass(BentFunctionCayleyGraphBase, Saveable):
             dual_cayley_graph_digest_matrix=dual_mat,
             weight_class_matrix=wc_mat,
             c_start=0,
-            algorithm=common_algorithm,
+            algorithm=algorithm,
         )
 
     @classmethod
