@@ -126,8 +126,9 @@ class BentFunction(BooleanFunctionImproved):
             True
             sage: bentf.is_partial_spread_minus()
             True
-            sage: bentf.is_partial_spread_minus(certify=True)
-            (True, [{7, 11, 12}, {3, 13, 14}])
+            sage: ok, ps = bentf.is_partial_spread_minus(certify=True)
+            sage: ok, sorted(ps, key=sorted)
+            (True, [{3, 13, 14}, {7, 11, 12}])
         """
         dim = self.nvariables()
         reqd_clique_size = 2 ** (dim // 2)

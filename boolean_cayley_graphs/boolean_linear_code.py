@@ -112,12 +112,7 @@ def linear_code_from_code_gens(gens):
         ....: "00011")
         sage: c = linear_code_from_code_gens(gens)
         sage: c.basis()
-        [
-        (1, 0, 0, 0, 1),
-        (0, 1, 0, 0, 0),
-        (0, 0, 1, 0, 0),
-        (0, 0, 0, 1, 1)
-        ]
+        [(1, 0, 0, 0, 1), (0, 1, 0, 0, 0), (0, 0, 1, 0, 0), (0, 0, 0, 1, 1)]
     """
     M = matrix(GF(2), [list(s) for s in gens])
     return LinearCode(M)
