@@ -277,6 +277,61 @@ class BentFunctionCayleyGraphBase(ExtendedTranslateBase):
             Classification of Cayley graphs and classification of Cayley graphs of duals are the same:
             <BLANKLINE>
             There are 2 extended Cayley classes in the extended translation class.
+
+        TESTS:
+
+        Verify that ``report(report_on_graph_details=True)`` reports
+        representatives matching each stored Cayley graph class when
+        ``c_start > 0``, including when dual indices differ from bent
+        indices::
+
+            sage: import contextlib, io, re
+            sage: import numpy as np
+            sage: from boolean_cayley_graphs.bent_function import BentFunction
+            sage: from boolean_cayley_graphs.bent_function_cayley_graph_et_class import (
+            ....:     BentFunctionCayleyGraphETClass)
+            sage: from boolean_cayley_graphs.boolean_cayley_graph import (
+            ....:     boolean_cayley_graph)
+            sage: R2.<x0,x1> = BooleanPolynomialRing(2)
+            sage: f = BentFunction(x0*x1)
+            sage: part = BentFunctionCayleyGraphETClass.from_function(
+            ....:     f, c_start=1, c_stop=2)
+            sage: buf = io.StringIO()
+            sage: with contextlib.redirect_stdout(buf):
+            ....:     part.report(report_on_graph_details=True)
+            sage: anfs = re.findall(
+            ....:     r"Algebraic normal form of representative: (.+)",
+            ....:     buf.getvalue())
+            sage: keys = part.cayley_graph_keys()
+            sage: [
+            ....:     boolean_cayley_graph(2, BentFunction(R2(s)))
+            ....:     .canonical_label(algorithm="sage").graph6_string()
+            ....:     for s in anfs
+            ....: ] == [part.graph6_for_key(k) for k in keys]
+            True
+            sage: dual_swapped = np.roll(
+            ....:     part.bent_cayley_graph_digest_matrix, 1, axis=1)
+            sage: part_diff_dual = BentFunctionCayleyGraphETClass(
+            ....:     algebraic_normal_form=part.algebraic_normal_form,
+            ....:     cayley_graph_dict=part.cayley_graph_dict,
+            ....:     bent_cayley_graph_digest_matrix=part.bent_cayley_graph_digest_matrix,
+            ....:     weight_class_matrix=part.weight_class_matrix,
+            ....:     dual_cayley_graph_digest_matrix=dual_swapped,
+            ....:     c_start=part.c_start,
+            ....:     algorithm=part.algorithm,
+            ....: )
+            sage: buf = io.StringIO()
+            sage: with contextlib.redirect_stdout(buf):
+            ....:     part_diff_dual.report(report_on_graph_details=True)
+            sage: anfs_dual = re.findall(
+            ....:     r"Algebraic normal form of representative: (.+)",
+            ....:     buf.getvalue())
+            sage: [
+            ....:     boolean_cayley_graph(2, BentFunction(R2(s)))
+            ....:     .canonical_label(algorithm="sage").graph6_string()
+            ....:     for s in anfs_dual
+            ....: ] == [part_diff_dual.graph6_for_key(k) for k in keys]
+            True
         """
         def graph_and_linear_code_report(
             bentf,
