@@ -196,6 +196,37 @@ class ShelveGraph6Store(MutableMapping[bytes, str]):
         (2, 'CK', True, True)
         sage: glob.glob(fname + "*")
         []
+
+    TESTS:
+
+    Verify that ``close()`` with an explicit ``filename`` and
+    ``delete_on_close=True`` removes only the shelf files and does not delete
+    unrelated sibling files sharing the same prefix, and handles glob
+    metacharacters in ``filename`` safely:
+
+    ::
+
+        sage: import os, tempfile
+        sage: from boolean_cayley_graphs.graph_digest import (
+        ....:     record_graph6, ShelveGraph6Store)
+        sage: with tempfile.TemporaryDirectory() as td:
+        ....:     base = os.path.join(td, "store")
+        ....:     sibling = os.path.join(td, "store_keep.txt")
+        ....:     with open(sibling, "w") as fh:
+        ....:         _ = fh.write("keep")
+        ....:     with ShelveGraph6Store(filename=base, delete_on_close=True) as store:
+        ....:         _ = record_graph6(store, "CK")
+        ....:     sorted(os.listdir(td))
+        ['store_keep.txt']
+        sage: with tempfile.TemporaryDirectory() as td:
+        ....:     meta = os.path.join(td, "store[1]")
+        ....:     other = os.path.join(td, "store1")
+        ....:     with open(other, "w") as fh:
+        ....:         _ = fh.write("keep")
+        ....:     with ShelveGraph6Store(filename=meta, delete_on_close=True) as store:
+        ....:         _ = record_graph6(store, "CK")
+        ....:     sorted(os.listdir(td))
+        ['store1']
     """
 
     def __init__(
