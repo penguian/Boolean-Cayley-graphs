@@ -35,7 +35,6 @@ EXAMPLES:
 #*****************************************************************************
 
 from collections.abc import Iterator, MutableMapping
-import glob
 import hashlib
 import os
 import shelve
@@ -229,6 +228,18 @@ class ShelveGraph6Store(MutableMapping[bytes, str]):
         ['store1']
     """
 
+    _BACKEND_SUFFIXES: dict[str, tuple[str, ...]] = {
+        "dbm.sqlite3": ("", "-wal", "-shm", "-journal"),
+        "dbm.gnu": ("",),
+        "_gdbm": ("",),
+        "dbm.ndbm": ("", ".db", ".dir", ".pag"),
+        "_dbm": ("", ".db", ".dir", ".pag"),
+        "dbm.dumb": ("", ".dat", ".dir", ".bak"),
+    }
+    _FALLBACK_SUFFIXES: tuple[str, ...] = (
+        "", ".db", ".dat", ".dir", ".bak", ".pag", ".lck", "-shm", "-wal", "-journal",
+    )
+
     def __init__(
         self,
         filename: str | None = None,
@@ -254,6 +265,7 @@ class ShelveGraph6Store(MutableMapping[bytes, str]):
             self.delete_on_close = False if delete_on_close is None else bool(delete_on_close)
             flag = "c"
         self._shelf = shelve.open(self.filename, flag=flag)
+        self._backend_module = type(self._shelf.dict).__module__
         self._closed = False
 
     @staticmethod
@@ -310,7 +322,11 @@ class ShelveGraph6Store(MutableMapping[bytes, str]):
         self._shelf.close()
         self._closed = True
         if self.delete_on_close:
-            for file_name in glob.glob(self.filename + "*"):
+            suffixes = self._BACKEND_SUFFIXES.get(
+                self._backend_module, self._FALLBACK_SUFFIXES
+            )
+            for suffix in suffixes:
+                file_name = self.filename + suffix
                 if os.path.isfile(file_name):
                     os.remove(file_name)
 
