@@ -90,9 +90,12 @@ class BooleanGraph(Graph, Saveable):
         INPUT:
 
         - ``self`` -- the current object.
-        - ``other`` -- another object of class BooleanFunctionImproved.
+        - ``other`` -- another object of class BooleanGraph.
         - ``certificate`` -- bool (default False). If true, return a GF(2) matrix
            that defines the isomorphism.
+        - ``algorithm`` -- string (default ``default_algorithm``). Algorithm used
+           for canonical labelling and automorphism group computation (e.g.,
+           ``'sage'`` or ``'bliss'``).
 
         OUTPUT:
 
@@ -203,49 +206,45 @@ class BooleanGraph(Graph, Saveable):
             sage: ga.is_linear_isomorphic(gb, algorithm="bliss")  # optional - bliss
             True
         """
-        # Check the isomorphism between self and other via canonical labels.
-        # This is to work around the slow speed of is_isomorphic in some cases.
-        if self.canonical_label() != other.canonical_label():
+        v = int(self.order())
+        if int(other.order()) != v or self.degree(0) != other.degree(0):
             return (False, None) if certificate else False
 
-        # Obtain the mapping that defines the isomorphism.
-        is_isomorphic, mapping_dict = self.is_isomorphic(other, certificate=True)
+        dim = v.bit_length() - 1
+        partition = [[0]] if v == 1 else [[0], list(range(1, v))]
 
-        # If self is not isomorphic to other, it is not linear equivalent.
-        if not is_isomorphic:
+        # Check isomorphism preserving vertex 0 via canonical labels and
+        # build a 0-fixing isomorphism m0: self -> other from the certificates.
+        self_canon, self_cert = self.canonical_label(
+            partition=partition, algorithm=algorithm, certificate=True
+        )
+        other_canon, other_cert = other.canonical_label(
+            partition=partition, algorithm=algorithm, certificate=True
+        )
+        if self_canon != other_canon:
             return (False, None) if certificate else False
 
-        mapping = lambda x: mapping_dict[x]
+        other_cert_inv = {label: y for y, label in other_cert.items()}
+        m0 = [other_cert_inv[self_cert[x]] for x in range(v)]
 
-        v = self.order()
-        dim = Integer(log(v, 2))
-
-        # Check that mapping is linear.
+        # Check if m0 itself is linear.
+        result = is_linear(dim, m0.__getitem__, certificate)
         if certificate:
-            linear, mapping_matrix = is_linear(dim, mapping, certificate)
-        else:
-            linear = is_linear(dim, mapping)
-        if linear:
-            return (True, mapping_matrix) if certificate else True
+            if result[0]:
+                return result
+        elif result:
+            return True
 
-        # For each permutation p in the automorphism group of self,
-        # check that the permuted mapping is linear.
-        auto_group = self.automorphism_group()
-        test_group = auto_group.stabilizer(0) if mapping(0) == 0 else auto_group
-        linear = False
-        for p in test_group:
-            p_mapping = lambda x: p(mapping(x))
-
-            # Check that p_mapping is linear.
+        # Every 0-fixing isomorphism from self to other has the form x -> m0[p(x)]
+        # for p in the 0-stabilizer of Aut(self).
+        stab0 = self.automorphism_group(partition=partition, algorithm=algorithm)
+        for p in stab0:
+            p_mapping = lambda x, p=p: m0[p(x)]
+            result = is_linear(dim, p_mapping, certificate)
             if certificate:
-                linear, mapping_matrix = is_linear(dim, p_mapping, certificate)
-            else:
-                linear = is_linear(dim, p_mapping)
-            # We only need to find one linear p_mapping that preserves other.
-            if linear:
-                break
+                if result[0]:
+                    return result
+            elif result:
+                return True
 
-        if certificate:
-            return (True, mapping_matrix) if linear else (False, None)
-        else:
-            return linear
+        return (False, None) if certificate else False
