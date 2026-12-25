@@ -203,8 +203,19 @@ class BooleanGraph(Graph, Saveable):
             sage: BooleanGraph(4).is_linear_isomorphic(
             ....:     BooleanGraph(8), certificate=True)
             (False, None)
+            sage: ok0, M0 = BooleanGraph(1).is_linear_isomorphic(
+            ....:     BooleanGraph(1), certificate=True)
+            sage: ok0, M0.dimensions()
+            (True, (0, 0))
             sage: ga.is_linear_isomorphic(gb, algorithm="bliss")  # optional - bliss
             True
+            sage: from unittest.mock import patch  # optional - bliss
+            sage: with patch.object(  # optional - bliss
+            ....:     h1, "automorphism_group", wraps=h1.automorphism_group
+            ....: ) as spy:
+            ....:     res = h1.is_linear_isomorphic(h2, algorithm="bliss")
+            ....:     (res, spy.call_args.kwargs.get("algorithm"))
+            (False, 'bliss')
             sage: g5 = BooleanGraph(4)
             sage: g5.add_vertex(4)
             sage: g5.is_linear_isomorphic(g5, certificate=True)
