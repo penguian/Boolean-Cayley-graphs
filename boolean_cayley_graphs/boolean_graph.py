@@ -205,9 +205,37 @@ class BooleanGraph(Graph, Saveable):
             (False, None)
             sage: ga.is_linear_isomorphic(gb, algorithm="bliss")  # optional - bliss
             True
+            sage: g5 = BooleanGraph(4)
+            sage: g5.add_vertex(4)
+            sage: g5.is_linear_isomorphic(g5, certificate=True)
+            Traceback (most recent call last):
+            ...
+            ValueError: self must have positive power-of-two order v and vertex set range(v)
+            sage: g_bad = BooleanGraph(Graph([(1, 2), (2, 3), (3, 4), (4, 1)]))
+            sage: g1.is_linear_isomorphic(g_bad)
+            Traceback (most recent call last):
+            ...
+            ValueError: other must have positive power-of-two order v and vertex set range(v)
         """
         v = int(self.order())
-        if int(other.order()) != v or self.degree(0) != other.degree(0):
+        if (
+            v <= 0
+            or (v & (v - 1)) != 0
+            or set(self.vertices(sort=False)) != set(range(v))
+        ):
+            raise ValueError(
+                "self must have positive power-of-two order v and vertex set range(v)"
+            )
+        other_v = int(other.order())
+        if (
+            other_v <= 0
+            or (other_v & (other_v - 1)) != 0
+            or set(other.vertices(sort=False)) != set(range(other_v))
+        ):
+            raise ValueError(
+                "other must have positive power-of-two order v and vertex set range(v)"
+            )
+        if other_v != v or self.degree(0) != other.degree(0):
             return (False, None) if certificate else False
 
         dim = v.bit_length() - 1
