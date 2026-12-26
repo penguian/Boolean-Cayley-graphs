@@ -25,6 +25,7 @@ Classifications of bent functions
 
 * :doc:`Shared base class for bent-function Cayley graph classifications <boolean_cayley_graphs.bent_function_cayley_graph_base>`
 * :doc:`Digest-based extended-translation Cayley graph classification <boolean_cayley_graphs.bent_function_cayley_graph_et_class>`
+* :doc:`Reclassification of bent-function ET classes across a dimension <boolean_cayley_graphs.boolean_dimension_cayley_graph_reclass>`
 * :doc:`Classification of bent functions by their Cayley graphs <boolean_cayley_graphs.bent_function_cayley_graph_classification>`
 * :doc:`Classification of bent functions by their weight <boolean_cayley_graphs.weight_class>`
 
